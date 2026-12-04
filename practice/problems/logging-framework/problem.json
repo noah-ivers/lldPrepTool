@@ -1,0 +1,37 @@
+{
+  "title": "Design a Logging Framework",
+  "difficulty": "Easy",
+  "order": 4,
+  "patterns": ["Chain of Responsibility / hierarchy", "Observer (appenders)", "Strategy (formatters)"],
+  "requirements": [
+    "The logging framework should support different log levels, such as DEBUG, INFO, WARNING, ERROR, and FATAL.",
+    "It should allow logging messages with a timestamp, log level, and message content.",
+    "The framework should support multiple output destinations, such as console, file, and database.",
+    "It should provide a configuration mechanism to set the log level and output destination.",
+    "The logging framework should be thread-safe to handle concurrent logging from multiple threads.",
+    "It should be extensible to accommodate new log levels and output destinations in the future."
+  ],
+  "diagram": "class-diagrams/loggingframework-class-diagram.png",
+  "referenceSource": "solutions/java/src/loggingframework",
+  "hints": [
+    "Think log4j: loggers form a tree by name, levels are inherited, and appenders are the output destinations.",
+    "Create ancestor loggers eagerly so a level set on a parent AFTER the child exists still applies - compute the effective level by walking up at log time.",
+    "Appenders are the extension point (console, file, DB...): an interface, with the logger holding a list of them. Keep that list safe for readers - copy-on-write suits a read-heavy hot path.",
+    "A bad appender must never break the application: catch around each appender call, not around the whole loop.",
+    "The contract says appenders needn't be thread-safe - who serialises calls to one appender? Think about locking on the appender, and about what happens if the same appender is registered on parent and child."
+  ],
+  "rubric": [
+    "Appender is an interface; adding a destination or formatter requires no change to Logger.",
+    "Hierarchical level inheritance computed correctly and lazily (late-configured parents work).",
+    "Failure isolation: one appender failing does not affect others or the caller.",
+    "Thread-safety: concurrent logging, add/remove appender, and per-appender serialisation, without a single global bottleneck lock held while appending to slow sinks, or with the trade-off acknowledged.",
+    "Hot path avoids needless allocation/locking; level check happens before building the record.",
+    "Clean API surface and naming; singleton/static state is contained (and resettable for tests)."
+  ],
+  "mutations": [
+    { "name": "appender reached twice", "replacements": [["if (!delivered.add(a)) continue;", "if (false) continue;"]] },
+    { "name": "appender exceptions propagate", "replacements": [["catch (Exception ignored)", "catch (IllegalArgumentException ignored)"]] },
+    { "name": "children never inherit levels", "replacements": [["if (parent == null) this.level = Level.INFO;", "this.level = Level.INFO;"]] },
+    { "name": "appenders called concurrently", "flaky": true, "replacements": [["synchronized (a) {", "{"]] }
+  ]
+}

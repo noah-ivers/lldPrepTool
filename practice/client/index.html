@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLD Java Practice</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header>
+    <h1>LLD Java Practice</h1>
+    <nav>
+      <button id="tab-practice" class="tab active">Practice</button>
+      <button id="tab-study" class="tab">Study</button>
+    </nav>
+    <span id="status"></span>
+  </header>
+
+  <main id="view-practice">
+    <aside id="problem-list"></aside>
+    <section id="problem-pane">
+      <div class="tabs">
+        <button class="ptab active" data-t="req">Requirements</button>
+        <button class="ptab" data-t="diagram">Class diagram</button>
+        <button class="ptab" data-t="hints">Hints</button>
+      </div>
+      <div id="pane-req" class="pane"></div>
+      <div id="pane-diagram" class="pane hidden"><img id="diagram" alt="Class diagram" /></div>
+      <div id="pane-hints" class="pane hidden"><div id="hint-list"></div><button id="btn-hint">Show next hint</button></div>
+    </section>
+    <section id="work-pane">
+      <div class="toolbar">
+        <strong id="problem-title"></strong>
+        <span class="spacer"></span>
+        <button id="btn-run">Run (samples)</button>
+        <button id="btn-submit" class="primary">Submit (all tests)</button>
+        <button id="btn-review">AI review</button>
+        <button id="btn-reveal" class="danger">Reveal solution</button>
+        <button id="btn-reset">Reset</button>
+      </div>
+      <div id="editor"></div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <main id="view-study" class="hidden">
+    <aside id="study-tree"></aside>
+    <section id="study-content"></section>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

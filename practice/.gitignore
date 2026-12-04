@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.env
+data/progress.json
+data/*.tmp
