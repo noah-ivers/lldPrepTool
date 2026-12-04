@@ -94,6 +94,26 @@ function summarize(cases) {
   return { passed, total: cases.length, byCategory };
 }
 
+/** Compile-only check of free-form files (name -> content). Never runs the code. */
+export async function compileJava(files) {
+  const jdk = findJdk();
+  if (jdk.error) return { status: 'no_jdk', message: jdk.error };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lld-design-'));
+  try {
+    const names = Object.keys(files);
+    for (const n of names) fs.writeFileSync(path.join(tmp, n), files[n], 'utf8');
+    fs.mkdirSync(path.join(tmp, 'out'));
+    const r = await runProcess(jdk.javac, ['-encoding', 'UTF-8', '-Xlint:none', '-proc:none', '-d', 'out', ...names], {
+      cwd: tmp, timeoutMs: COMPILE_TIMEOUT_MS, capBytes: OUTPUT_CAP
+    });
+    if (r.code === 0) return { status: 'ok' };
+    const text = (r.stderr || r.stdout || 'Compilation failed').split(tmp + path.sep).join('');
+    return { status: 'compile_error', message: r.timedOut ? 'Compilation timed out.' : text.slice(0, CONSOLE_CAP) };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 /**
  * Compiles `files` (name -> content, plus every *.java in testDirs) in an isolated temp dir and
  * runs the hidden Harness. mode: 'run' (sample cases) | 'submit' (everything).

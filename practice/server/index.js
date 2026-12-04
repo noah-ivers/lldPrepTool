@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
-import { findJdk, runJava } from './runner.js';
+import { findJdk, runJava, compileJava } from './runner.js';
 import { createProgressStore } from './progress.js';
-import { llmConfig, reviewSolution } from './llm.js';
+import { llmConfig, reviewSolution, reviewDesign } from './llm.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = path.resolve(ROOT, '..');
@@ -77,7 +77,8 @@ app.get('/api/problems', (_req, res) => {
   const all = progress.all();
   res.json(listProblems().map((p) => ({
     id: p.id, title: p.title, difficulty: p.difficulty, patterns: p.patterns || [],
-    progress: {
+    design: { attempts: all[p.id]?.design?.attempts || 0, verdict: all[p.id]?.design?.lastReview?.verdict || null },
+        progress: {
       solved: Boolean(all[p.id]?.solved), solvedWithHelp: Boolean(all[p.id]?.solvedWithHelp),
       bestPassed: all[p.id]?.bestPassed || 0, total: all[p.id]?.total || 0,
       attempts: (all[p.id]?.runs || 0) + (all[p.id]?.submits || 0)
@@ -96,7 +97,8 @@ app.get('/api/problems/:id', (req, res) => {
     hintCount: (p.hints || []).length,
     hints: (p.hints || []).slice(0, pr.hintsUsed),
     revealed: pr.revealed,
-    progress: pr
+    progress: pr,
+    design: pr.design
   });
 });
 
@@ -180,6 +182,76 @@ app.post('/api/problems/:id/reveal', (req, res) => {
   if (req.body?.confirm !== true) return res.status(400).json({ error: 'Send {"confirm": true} to reveal the reference solution.' });
   progress.update(p.id, (e) => { e.revealed = true; });
   res.json({ code: readText(path.join(p.dir, 'reference', 'Solution.java')), referenceSource: p.referenceSource || null });
+});
+
+// ---------- design-first mode ----------
+const MAX_DESIGN_FILES = 20;
+const MAX_NOTES_CHARS = 8000;
+
+function designFrom(req, res) {
+  const { files, notes } = req.body || {};
+  if (!files || typeof files !== 'object' || Array.isArray(files)) { res.status(400).json({ error: 'files (name -> content) is required' }); return null; }
+  const names = Object.keys(files);
+  if (!names.length || names.length > MAX_DESIGN_FILES) { res.status(400).json({ error: `provide 1-${MAX_DESIGN_FILES} files` }); return null; }
+  let bytes = 0;
+  for (const n of names) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*\.java$/.test(n)) { res.status(400).json({ error: `invalid file name "${n}" (use Name.java)` }); return null; }
+    if (typeof files[n] !== 'string') { res.status(400).json({ error: `file ${n} must be a string` }); return null; }
+    bytes += Buffer.byteLength(files[n]);
+  }
+  if (bytes > MAX_CODE_BYTES) { res.status(413).json({ error: 'design is too large' }); return null; }
+  if (!names.some((n) => files[n].trim())) { res.status(400).json({ error: 'write some code first' }); return null; }
+  if (notes !== undefined && typeof notes !== 'string') { res.status(400).json({ error: 'notes must be a string' }); return null; }
+  return { files, notes: (notes || '').slice(0, MAX_NOTES_CHARS) };
+}
+
+app.put('/api/problems/:id/design/draft', (req, res) => {
+  const p = getProblemOr404(req, res); if (!p) return;
+  const { files, notes } = req.body || {};
+  if (!files || typeof files !== 'object' || typeof (notes ?? '') !== 'string') return res.status(400).json({ error: 'files and notes are required' });
+  if (Buffer.byteLength(JSON.stringify(files)) > MAX_CODE_BYTES * 2) return res.status(413).json({ error: 'design is too large' });
+  progress.update(p.id, (e) => { e.design.files = files; e.design.notes = (notes || '').slice(0, MAX_NOTES_CHARS); });
+  res.json({ ok: true });
+});
+
+app.post('/api/problems/:id/design/submit', async (req, res) => {
+  try {
+    const p = getProblemOr404(req, res); if (!p) return;
+    const d = designFrom(req, res); if (!d) return;
+    const compile = req.body?.compile === false ? null : await compileJava(d.files);
+    const result = await reviewDesign({ problem: p, files: d.files, notes: d.notes, compile });
+    const entry = progress.update(p.id, (e) => {
+      const g = e.design;
+      g.files = d.files; g.notes = d.notes; g.submitted = true; g.attempts += 1;
+      g.lastSubmitAt = new Date().toISOString();
+      g.compile = compile ? { status: compile.status, message: compile.message || null } : null;
+      if (result.status === 'ok') g.lastReview = { at: g.lastSubmitAt, verdict: result.review.verdict, meetsBar: result.review.meetsBar };
+    });
+    res.json({ compile, ...result, design: entry.design });
+  } catch (e) { res.status(500).json({ error: String(e) }); }
+});
+
+// Class diagram and reference solution stay locked until a design has been submitted.
+app.get('/api/problems/:id/design/diagram', (req, res) => {
+  const p = getProblemOr404(req, res); if (!p) return;
+  if (!progress.get(p.id).design.submitted) return res.status(403).json({ error: 'Submit your design first.' });
+  const file = p.diagram ? path.resolve(REPO_ROOT, p.diagram) : null;
+  const allowed = path.resolve(REPO_ROOT, 'class-diagrams');
+  if (!file || !file.startsWith(allowed + path.sep) || !fs.existsSync(file)) return res.status(404).json({ error: 'No diagram' });
+  res.sendFile(file);
+});
+
+app.post('/api/problems/:id/design/reveal', (req, res) => {
+  const p = getProblemOr404(req, res); if (!p) return;
+  if (!progress.get(p.id).design.submitted) return res.status(403).json({ error: 'Submit your design first.' });
+  progress.update(p.id, (e) => { e.design.revealed = true; });
+  res.json({ code: readText(path.join(p.dir, 'reference', 'Solution.java')), referenceSource: p.referenceSource || null, hasDiagram: Boolean(p.diagram) });
+});
+
+app.post('/api/problems/:id/design/reset', (req, res) => {
+  const p = getProblemOr404(req, res); if (!p) return;
+  progress.update(p.id, (e) => { e.design.files = null; e.design.notes = ''; });
+  res.json({ ok: true });
 });
 
 app.post('/api/problems/:id/reset', (req, res) => {

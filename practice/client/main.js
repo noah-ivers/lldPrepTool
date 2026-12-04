@@ -19,6 +19,8 @@ const editor = monaco.editor.create($('#editor'), {
 });
 
 let current = null;
+const gradedModel = editor.getModel();
+let mode = 'graded';
 let busy = false;
 let saveTimer = null;
 let config = null;
@@ -51,11 +53,13 @@ async function openProblem(id) {
   current = p;
   location.hash = id;
   $('#problem-title').textContent = p.title;
-  editor.setValue(p.draft ?? p.starter);
+  gradedModel.setValue(p.draft ?? p.starter);
   $('#pane-req').innerHTML = `<h3>${esc(p.title)}</h3><ul>${p.requirements.map((r) => `<li>${marked.parseInline(r)}</li>`).join('')}</ul>`;
   $('#diagram').src = p.hasDiagram ? `/api/problems/${id}/diagram` : '';
   renderHints(p.hints, p.hintCount);
   $('#results').innerHTML = '<div class="banner info">Edit Solution.java (keep the public API from the header comment), then Run or Submit.</div>';
+  loadDesignState();
+  applyMode(localStorage.getItem(`mode:${id}`) === 'design' ? 'design' : 'graded');
   await loadList();
 }
 
@@ -104,7 +108,7 @@ async function withBusy(btn, fn) {
   busy = true; document.querySelectorAll('.toolbar button').forEach((b) => b.disabled = true);
   const label = btn.textContent; btn.textContent = 'Working…';
   try { await fn(); } catch (e) { $('#results').innerHTML = `<div class="banner badb">${esc(e.message)}</div>`; }
-  finally { busy = false; btn.textContent = label; document.querySelectorAll('.toolbar button').forEach((b) => b.disabled = false); }
+  finally { busy = false; btn.textContent = label; document.querySelectorAll('.toolbar button').forEach((b) => b.disabled = false); $('#btn-dreveal').disabled = !current.design.submitted; }
 }
 
 async function exec(mode) {
@@ -137,7 +141,7 @@ $('#btn-hint').onclick = async () => {
 };
 
 editor.onDidChangeModelContent(() => {
-  if (!current) return;
+  if (!current || mode !== 'graded') return;
   clearTimeout(saveTimer);
   const id = current.id;
   saveTimer = setTimeout(() => api(`/api/problems/${id}/draft`, { method: 'PUT', body: { code: editor.getValue() } }).catch(() => {}), 800);
@@ -189,6 +193,140 @@ async function openStudyFile(p) {
     box.innerHTML = `<h3>${esc(p)}</h3><pre>${esc(f.content)}</pre>`;
   }
 }
+
+// ---------- design-first mode ----------
+const dfiles = new Map(); // file name -> monaco model
+let dactive = null;
+let dSaveTimer = null;
+
+function disposeDesignModels() { dfiles.forEach((m) => m.dispose()); dfiles.clear(); dactive = null; }
+
+function addDesignFile(name, content = '') {
+  const model = monaco.editor.createModel(content, 'java');
+  model.onDidChangeContent(() => scheduleDesignSave());
+  dfiles.set(name, model);
+}
+
+function loadDesignState() {
+  disposeDesignModels();
+  const d = current.design;
+  const files = d.files && Object.keys(d.files).length ? d.files : { 'Design.java': '' };
+  for (const [n, c] of Object.entries(files)) addDesignFile(n, c);
+  dactive = [...dfiles.keys()][0];
+  $('#notes').value = d.notes || '';
+  $('#btn-dreveal').disabled = !d.submitted;
+}
+
+function designPayload() {
+  const files = {};
+  dfiles.forEach((m, n) => { files[n] = m.getValue(); });
+  return { files, notes: $('#notes').value };
+}
+
+function scheduleDesignSave() {
+  if (!current || mode !== 'design') return;
+  clearTimeout(dSaveTimer);
+  const id = current.id; const body = designPayload();
+  dSaveTimer = setTimeout(() => api(`/api/problems/${id}/design/draft`, { method: 'PUT', body }).catch(() => {}), 800);
+}
+$('#notes').oninput = scheduleDesignSave;
+
+function renderFileBar() {
+  $('#filebar').innerHTML = [...dfiles.keys()].map((n) =>
+    `<button class="ftab ${n === dactive ? 'active' : ''}" data-f="${esc(n)}">${esc(n)}${dfiles.size > 1 ? ` <span class="x" data-x="${esc(n)}">✕</span>` : ''}</button>`).join('')
+    + '<button id="btn-addfile" class="ftab">+ file</button>';
+  document.querySelectorAll('#filebar .ftab[data-f]').forEach((b) => b.onclick = (e) => {
+    if (e.target.dataset.x) return removeDesignFile(e.target.dataset.x);
+    dactive = b.dataset.f; editor.setModel(dfiles.get(dactive)); renderFileBar();
+  });
+  $('#btn-addfile').onclick = () => {
+    let n = (prompt('New file name (e.g. ParkingLot.java):') || '').trim();
+    if (!n) return;
+    if (!n.endsWith('.java')) n += '.java';
+    if (!/^[A-Za-z_][A-Za-z0-9_]*\.java$/.test(n) || dfiles.has(n)) return alert('Invalid or duplicate file name.');
+    addDesignFile(n); dactive = n; editor.setModel(dfiles.get(n)); renderFileBar(); scheduleDesignSave();
+  };
+}
+
+function removeDesignFile(n) {
+  if (!confirm(`Delete ${n}?`)) return;
+  dfiles.get(n).dispose(); dfiles.delete(n);
+  if (dactive === n) dactive = [...dfiles.keys()][0];
+  editor.setModel(dfiles.get(dactive)); renderFileBar(); scheduleDesignSave();
+}
+
+function refreshDesignDiagram() {
+  const ok = current.design.submitted && current.hasDiagram;
+  $('#diagram').src = mode === 'design' ? (ok ? `/api/problems/${current.id}/design/diagram` : '') : (current.hasDiagram ? `/api/problems/${current.id}/diagram` : '');
+  let lock = $('#diagram-lock');
+  if (!lock) { lock = document.createElement('p'); lock.id = 'diagram-lock'; $('#pane-diagram').prepend(lock); }
+  lock.textContent = 'Class diagram is hidden until you submit your design.';
+  lock.classList.toggle('hidden', mode !== 'design' || current.design.submitted);
+  $('#diagram').classList.toggle('hidden', mode === 'design' && !current.design.submitted);
+}
+
+function applyMode(m) {
+  mode = m;
+  localStorage.setItem(`mode:${current.id}`, m);
+  const d = m === 'design';
+  $('#mode-graded').classList.toggle('active', !d);
+  $('#mode-design').classList.toggle('active', d);
+  document.querySelectorAll('.g-only').forEach((e) => e.classList.toggle('hidden', d));
+  document.querySelectorAll('.d-only').forEach((e) => e.classList.toggle('hidden', !d));
+  $('#filebar').classList.toggle('hidden', !d);
+  $('#notes').classList.toggle('hidden', !d);
+  document.querySelector('.ptab[data-t="hints"]').classList.toggle('hidden', d);
+  if (d && !$('#pane-hints').classList.contains('hidden')) document.querySelector('.ptab[data-t="req"]').click();
+  refreshDesignDiagram();
+  if (d) {
+    editor.setModel(dfiles.get(dactive)); renderFileBar();
+    $('#results').innerHTML = '<div class="banner info"><b>Design-first:</b> only the requirements are shown. Write your assumptions in the notes box, then define your own classes/interfaces (add files with “+ file”, or keep everything in one). <b>Submit design</b> gets an AI review against a 3+ YOE bar (javac compile check included, no tests). The class diagram and reference solution unlock after you submit.</div>';
+  } else {
+    editor.setModel(gradedModel);
+    $('#results').innerHTML = '<div class="banner info">Edit Solution.java (keep the public API from the header comment), then Run or Submit.</div>';
+  }
+}
+$('#mode-graded').onclick = () => current && mode !== 'graded' && applyMode('graded');
+$('#mode-design').onclick = () => current && mode !== 'design' && applyMode('design');
+
+function renderDesignResult(r) {
+  let html = '';
+  const c = r.compile;
+  if (c?.status === 'ok') html += '<div class="banner good">javac: compiled cleanly (not executed; no tests in design-first mode).</div>';
+  else if (c?.status === 'compile_error') html += `<div class="banner badb">javac reported errors (informational, not gating):</div><pre>${esc(c.message)}</pre>`;
+  else if (c?.status === 'no_jdk') html += `<div class="banner info">${esc(c.message)}</div>`;
+  if (r.status === 'ok') {
+    html += renderReview({ ...r, testsConsidered: true });
+    const q = r.review.clarifyingQuestionsToHaveAsked || [];
+    if (q.length) html += `<h4>Questions you could have asked</h4><ul>${q.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  } else {
+    html += renderReview(r);
+  }
+  return html + '<div class="banner info">Your design is saved. You can now reveal the class diagram and reference solution.</div>';
+}
+
+$('#btn-dsubmit').onclick = (e) => withBusy(e.target, async () => {
+  const body = designPayload();
+  $('#results').innerHTML = '<div class="banner info">Compiling and asking the AI reviewer (may take ~10-30s)…</div>';
+  const r = await api(`/api/problems/${current.id}/design/submit`, { method: 'POST', body });
+  current.design = r.design;
+  refreshDesignDiagram();
+  $('#results').innerHTML = renderDesignResult(r);
+  await loadList();
+});
+$('#btn-dreveal').onclick = (e) => withBusy(e.target, async () => {
+  if (!confirm('Reveal the reference solution?')) return;
+  const r = await api(`/api/problems/${current.id}/design/reveal`, { method: 'POST', body: {} });
+  current.design.revealed = true;
+  document.querySelector('.ptab[data-t="diagram"]').click();
+  $('#results').innerHTML = `<div class="banner info">Reference solution (the class diagram is in the “Class diagram” tab). Note: it uses a fixed API for the graded tests; your design may legitimately differ.</div><pre>${esc(r.code)}</pre>`;
+});
+$('#btn-dreset').onclick = (e) => withBusy(e.target, async () => {
+  if (!confirm('Clear all design files and notes?')) return;
+  await api(`/api/problems/${current.id}/design/reset`, { method: 'POST', body: {} });
+  current.design.files = null; current.design.notes = '';
+  loadDesignState(); editor.setModel(dfiles.get(dactive)); renderFileBar();
+});
 
 // ---------- boot ----------
 (async () => {

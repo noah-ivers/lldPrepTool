@@ -94,19 +94,15 @@ async function callOnce(cfg, prompt) {
   return res;
 }
 
-/** Returns { status: 'ok'|'disabled'|'rate_limited'|'error', ... }; never throws. */
-export async function reviewSolution({ problem, starter, code, testResult }) {
+const DISABLED_MESSAGE = 'AI review is off: set LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in practice/.env (see .env.example) and restart. Tests, hints and reference solutions work without it.';
+
+/** Shared retrying LLM call. Returns { status: 'ok'|'disabled'|'rate_limited'|'error', review?, ... }; never throws. */
+async function runReview({ cacheKey, prompt, normalizeFn }) {
   const cfg = llmConfig();
-  if (!cfg.enabled) {
-    return {
-      status: 'disabled',
-      message: 'AI review is off: set LLM_BASE_URL, LLM_API_KEY and LLM_MODEL in practice/.env (see .env.example) and restart. Tests, hints and reference solutions work without it.'
-    };
-  }
-  const key = crypto.createHash('sha256').update(`${cfg.model}\n${problem.id}\n${code}\n${JSON.stringify(testResult || {})}`).digest('hex');
+  if (!cfg.enabled) return { status: 'disabled', message: DISABLED_MESSAGE };
+  const key = crypto.createHash('sha256').update(`${cfg.model}\n${cacheKey}`).digest('hex');
   if (cache.has(key)) return { status: 'ok', review: cache.get(key), cached: true };
 
-  const prompt = buildPrompt({ problem, starter, code, testResult });
   let lastWait = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     let res;
@@ -144,7 +140,7 @@ export async function reviewSolution({ problem, starter, code, testResult }) {
       const body = await res.json();
       const content = body.choices?.[0]?.message?.content;
       if (!content) throw new Error('empty response');
-      const review = normalize(extractJson(content));
+      const review = normalizeFn(extractJson(content));
       cache.set(key, review);
       return { status: 'ok', review };
     } catch (e) {
@@ -153,4 +149,71 @@ export async function reviewSolution({ problem, starter, code, testResult }) {
     }
   }
   return { status: 'rate_limited', retryAfterSeconds: lastWait ?? 30, message: 'Rate limited; try again in a bit.' };
+}
+
+export function reviewSolution({ problem, starter, code, testResult }) {
+  return runReview({
+    cacheKey: `${problem.id}\n${code}\n${JSON.stringify(testResult || {})}`,
+    prompt: buildPrompt({ problem, starter, code, testResult }),
+    normalizeFn: normalize
+  });
+}
+
+// ---------- design-first review ----------
+const DESIGN_AREAS = ['requirements', 'entities', 'solid', 'patterns', 'extensibility', 'concurrency', 'codeQuality'];
+
+function buildDesignPrompt({ problem, files, notes, compile }) {
+  const system = [
+    'You are a staff software engineer conducting a design-first low-level-design (LLD) interview for candidates with 3+ years of experience.',
+    'The candidate was given ONLY the vague requirements (no class skeleton, no method signatures). They wrote their own assumptions/notes and Java classes/interfaces. Nothing was executed against tests; a javac result may be provided.',
+    'Review strictly but constructively against the problem rubric and a 3+ YOE hire bar: requirements coverage, entity and relationship choices, SOLID, appropriate design patterns (not pattern-for-pattern\'s-sake), extensibility, concurrency/thread-safety, and code quality. Also judge whether the notes show good requirement clarification and stated assumptions. Missing pieces (e.g. no concurrency handling when the problem needs it) must lower the score.',
+    'Respond with ONLY one JSON object, no prose and no markdown fences, with exactly this shape:',
+    '{"verdict":"strong_hire|hire|borderline|no_hire","meetsBar":true|false,"summary":"2-3 sentences",',
+    '"scores":{"requirements":{"score":1-5,"comment":""},"entities":{...},"solid":{...},"patterns":{...},"extensibility":{...},"concurrency":{...},"codeQuality":{...}},',
+    '"strengths":["..."],"issues":[{"severity":"high|medium|low","area":"","detail":"","suggestion":""}],',
+    '"missingRequirements":["..."],"clarifyingQuestionsToHaveAsked":["..."],"nextSteps":["..."]}',
+    'Be specific: reference class and method names from the candidate code. Keep each string concise.'
+  ].join('\n');
+
+  const compileText = !compile ? 'javac: not run.'
+    : compile.status === 'ok' ? 'javac: compiled cleanly.'
+    : compile.status === 'compile_error' ? `javac errors:\n${String(compile.message).slice(0, 1500)}`
+    : 'javac: not available.';
+
+  let budget = MAX_CODE_CHARS;
+  const fileBlocks = [];
+  for (const [name, content] of Object.entries(files)) {
+    const body = content.slice(0, Math.max(0, budget));
+    budget -= body.length;
+    fileBlocks.push(`### ${name}`, '```java', body, '```');
+  }
+
+  const user = [
+    `# Problem: ${problem.title}`,
+    '## Requirements given to the candidate', ...problem.requirements.map((r, i) => `${i + 1}. ${r}`),
+    '## Rubric for this problem', ...problem.rubric.map((r) => `- ${r}`),
+    '## Candidate notes / assumptions', notes.trim() ? notes.slice(0, 6000) : '(none written)',
+    `## ${compileText}`,
+    '## Candidate code', ...fileBlocks
+  ].join('\n');
+  return { system, user };
+}
+
+function normalizeDesign(raw) {
+  const arr = (v) => (Array.isArray(v) ? v.map(String) : []);
+  const base = normalize({ ...raw, scores: {} });
+  const scores = {};
+  for (const k of DESIGN_AREAS) {
+    const s = raw.scores?.[k] || {};
+    scores[k] = { score: Math.max(1, Math.min(5, Number(s.score) || 1)), comment: String(s.comment || '') };
+  }
+  return { ...base, scores, clarifyingQuestionsToHaveAsked: arr(raw.clarifyingQuestionsToHaveAsked) };
+}
+
+export function reviewDesign({ problem, files, notes, compile }) {
+  return runReview({
+    cacheKey: `design\n${problem.id}\n${JSON.stringify(files)}\n${notes}\n${compile?.status || ''}`,
+    prompt: buildDesignPrompt({ problem, files, notes, compile }),
+    normalizeFn: normalizeDesign
+  });
 }

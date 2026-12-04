@@ -35,6 +35,15 @@ Any OpenAI-compatible endpoint works (a Groq preset is in `.env.example`). Witho
 - Progress and drafts: `practice/data/progress.json` (gitignored).
 - **Study** tab: read-only browser for `design-patterns/java` and `oop/java`.
 
+## Design-first mode
+
+Real interviews don't hand you a skeleton. Use the **Graded / Design-first** toggle in the toolbar (remembered per problem):
+
+- Only the requirements are shown: no starter code, no class diagram, no hints. Write assumptions/clarifications in the **notes** box and your own classes/interfaces in the editor (single file, or add more with **+ file**; each file `Name.java`, default package).
+- **Submit design** runs a `javac` compile check (informational only, never gating, nothing is executed) and sends notes + code to the AI reviewer for a structured review against the problem rubric and a 3+ YOE bar: requirements coverage, entities/relationships, SOLID, patterns, extensibility, concurrency, code quality, a verdict, and clarifying questions you could have asked. Without an LLM key you get the compile check and a note on enabling AI.
+- After the first submit, **Reveal solution** and the **Class diagram** tab unlock. The reference solution uses the graded mode's fixed API, so a different design can still be correct.
+- Attempts, notes, files and the last verdict are saved in `progress.json` (separate from graded progress). API: `PUT /api/problems/:id/design/draft`, `POST .../design/submit|reveal|reset`, `GET .../design/diagram`.
+
 ## Adding a problem
 
 Create `practice/problems/<id>/` (no code changes needed; refresh the page):

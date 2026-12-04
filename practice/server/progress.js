@@ -16,9 +16,12 @@ export function createProgressStore(file) {
   }
 
   function entry(id) {
+    const e = state.problems[id];
+    if (e && !e.design) e.design = { files: null, notes: '', submitted: false, attempts: 0, lastSubmitAt: null, lastReview: null, compile: null, revealed: false };
     return (state.problems[id] ||= {
       runs: 0, submits: 0, solved: false, solvedWithHelp: false, bestPassed: 0, total: 0,
-      hintsUsed: 0, revealed: false, draft: null, lastSubmitAt: null, lastReview: null
+      hintsUsed: 0, revealed: false, draft: null, lastSubmitAt: null, lastReview: null,
+      design: { files: null, notes: '', submitted: false, attempts: 0, lastSubmitAt: null, lastReview: null, compile: null, revealed: false }
     });
   }
 

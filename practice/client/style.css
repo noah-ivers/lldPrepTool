@@ -45,3 +45,12 @@ pre { background: #0b0e13; padding: 8px; overflow: auto; border-radius: 4px; whi
 .tree-file { cursor: pointer; padding: 1px 0; color: var(--mut); }
 .tree-file:hover { color: var(--fg); }
 a { color: var(--acc); }
+.mode-toggle button.active { border-color: var(--acc); color: var(--acc); }
+.mode-toggle button:first-child { border-radius: 5px 0 0 5px; }
+.mode-toggle button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+#filebar { display: flex; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; }
+#filebar .ftab { padding: 2px 8px; font-size: 12px; }
+#filebar .ftab.active { border-color: var(--acc); color: var(--acc); }
+#filebar .x { margin-left: 6px; color: var(--mut); }
+#notes { height: 110px; resize: vertical; background: #0b0e13; color: var(--fg); border: 0; border-top: 1px solid var(--line); padding: 8px; font: 13px/1.4 system-ui, sans-serif; }
+.toolbar > span { display: inline-flex; gap: 8px; flex-wrap: wrap; }

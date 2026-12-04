@@ -31,14 +31,26 @@
     <section id="work-pane">
       <div class="toolbar">
         <strong id="problem-title"></strong>
+        <span class="mode-toggle">
+          <button id="mode-graded" class="active">Graded</button><button id="mode-design">Design-first</button>
+        </span>
         <span class="spacer"></span>
-        <button id="btn-run">Run (samples)</button>
-        <button id="btn-submit" class="primary">Submit (all tests)</button>
-        <button id="btn-review">AI review</button>
-        <button id="btn-reveal" class="danger">Reveal solution</button>
-        <button id="btn-reset">Reset</button>
+        <span class="g-only">
+          <button id="btn-run">Run (samples)</button>
+          <button id="btn-submit" class="primary">Submit (all tests)</button>
+          <button id="btn-review">AI review</button>
+          <button id="btn-reveal" class="danger">Reveal solution</button>
+          <button id="btn-reset">Reset</button>
+        </span>
+        <span class="d-only hidden">
+          <button id="btn-dsubmit" class="primary">Submit design</button>
+          <button id="btn-dreveal" class="danger" disabled>Reveal solution</button>
+          <button id="btn-dreset">Clear</button>
+        </span>
       </div>
+      <div id="filebar" class="hidden"></div>
       <div id="editor"></div>
+      <textarea id="notes" class="hidden" placeholder="Notes / assumptions: clarifying questions you'd ask, assumptions, entities, key design decisions, extensibility and thread-safety plans…"></textarea>
       <div id="results"></div>
     </section>
   </main>
