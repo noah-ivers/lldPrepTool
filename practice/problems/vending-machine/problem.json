@@ -1,0 +1,38 @@
+{
+  "title": "Design a Vending Machine",
+  "difficulty": "Easy",
+  "order": 3,
+  "patterns": ["State", "Singleton (discuss trade-offs)"],
+  "requirements": [
+    "The vending machine should support multiple products with different prices and quantities.",
+    "The machine should accept coins and notes of different denominations.",
+    "The machine should dispense the selected product and return change if necessary.",
+    "The machine should keep track of the available products and their quantities.",
+    "The machine should handle multiple transactions concurrently and ensure data consistency.",
+    "The machine should provide an interface for restocking products and collecting money.",
+    "The machine should handle exceptional scenarios, such as insufficient funds or out-of-stock products."
+  ],
+  "diagram": "class-diagrams/vendingmachine-class-diagram.png",
+  "referenceSource": "solutions/java/src/vendingmachine",
+  "hints": [
+    "Draw the lifecycle first: Idle -> HasMoney -> (Dispensing) -> Idle. Which operations are legal in which state?",
+    "That is the State pattern: each state class decides what insertCoin / select / refund do, instead of one method full of if (state == ...).",
+    "Keep inventory in its own class and model accepted coins as an enum - the machine class should only orchestrate.",
+    "A failed selection (no money, sold out, too poor) must leave BOTH balance and stock untouched.",
+    "Concurrency: every public method touches the shared balance and stock - make each one atomic."
+  ],
+  "rubric": [
+    "State machine is explicit (State pattern or equivalent); illegal operations are rejected by the state, not scattered ifs.",
+    "Inventory, coins and machine orchestration are separate responsibilities.",
+    "Failure paths leave state unchanged; correct exception types.",
+    "Denominations are modelled (enum/value type), not magic numbers in the machine.",
+    "Thread-safe: no lost updates on balance, no overselling.",
+    "Easy to extend: new state, new payment method or new denomination touches few places."
+  ],
+  "mutations": [
+    { "name": "no change returned", "replacements": [["int change = m.balanceValue() - item.priceCents;", "int change = 0;"]] },
+    { "name": "insufficient funds not checked", "replacements": [["m.balanceValue() < item.priceCents", "false"]] },
+    { "name": "accepts odd coin values", "replacements": [["if (c.cents == cents) return c;", "if (c.cents <= cents) return c;"]] },
+    { "name": "no synchronization (race)", "flaky": true, "replacements": [["public synchronized ", "public "]] }
+  ]
+}

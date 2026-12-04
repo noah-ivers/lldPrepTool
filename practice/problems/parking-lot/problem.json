@@ -1,0 +1,37 @@
+{
+  "title": "Design a Parking Lot System",
+  "difficulty": "Easy",
+  "order": 1,
+  "patterns": ["Strategy", "Singleton (discuss trade-offs)", "Factory"],
+  "requirements": [
+    "The parking lot should have multiple levels, each level with a certain number of parking spots.",
+    "The parking lot should support different types of vehicles, such as cars, motorcycles, and trucks.",
+    "Each parking spot should be able to accommodate a specific type of vehicle.",
+    "The system should assign a parking spot to a vehicle upon entry and release it when the vehicle exits.",
+    "The system should track the availability of parking spots and provide real-time information to customers.",
+    "The system should handle multiple entry and exit points and support concurrent access."
+  ],
+  "diagram": "class-diagrams/parkinglot-class-diagram.png",
+  "referenceSource": "solutions/java/src/parkinglot",
+  "hints": [
+    "Start with the nouns: ParkingLot, Floor, Spot, Vehicle type, Ticket. Which of them hold state that changes over time, and which are just values?",
+    "Fee calculation and spot selection are the two things most likely to change. Hide each behind an interface (Strategy) instead of hard-coding it in park()/unpark().",
+    "Keep a map of active tickets and a set of parked plates so every check in park()/unpark() is O(1) instead of scanning the lot.",
+    "Concurrency: 'is there a free spot?' and 'take that spot' must be ONE atomic step. A single lock is fine for a first version; mention striping per vehicle type as the scale-up path.",
+    "Edge cases the tests care about: duplicate plate, unknown/used ticket, hours < 1, a failed call must not change state (e.g. a rejected unpark leaves the car parked)."
+  ],
+  "rubric": [
+    "Spot allocation and fee calculation are behind interfaces (Strategy) so new pricing or allocation rules need no edits to ParkingLot.",
+    "Domain concepts are separate classes (floor, spot, ticket, vehicle type) rather than parallel maps of primitives.",
+    "check-then-act on spot availability is atomic; no overbooking under contention.",
+    "Invalid input and illegal state are rejected with the right exception type and leave state unchanged.",
+    "Lookups (ticket, plate) are O(1); no scanning every spot on every call.",
+    "Naming and encapsulation: no public mutable fields, no god class, clear responsibilities."
+  ],
+  "mutations": [
+    { "name": "fee ignores hours", "replacements": [["return type.hourlyRate * hours;", "return type.hourlyRate;"]] },
+    { "name": "duplicate plates allowed", "replacements": [["parkedPlates.contains(plate)", "false"]] },
+    { "name": "spots are never freed", "replacements": [["floors.get(t.spot.floor).giveBack(t.spot);", ""]] },
+    { "name": "no locking (race)", "flaky": true, "replacements": [["lock.lock();", ""], ["lock.unlock();", ""]] }
+  ]
+}

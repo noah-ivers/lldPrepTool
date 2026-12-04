@@ -1,0 +1,39 @@
+{
+  "title": "Design Stack Overflow",
+  "difficulty": "Easy",
+  "order": 2,
+  "patterns": ["Observer", "Strategy (search)", "Composite-ish Post hierarchy"],
+  "requirements": [
+    "Users can post questions, answer questions, and comment on questions and answers.",
+    "Users can vote on questions and answers.",
+    "Questions should have tags associated with them.",
+    "Users can search for questions based on keywords, tags, or user profiles.",
+    "The system should assign reputation score to users based on their activity and the quality of their contributions.",
+    "The system should handle concurrent access and ensure data consistency."
+  ],
+  "diagram": "class-diagrams/stackoverflow-class-diagram.png",
+  "referenceSource": "solutions/java/src/stackoverflow",
+  "hints": [
+    "Questions, answers and comments share an author and a body; only questions/answers are votable. Model that with a small hierarchy instead of flags and instanceof soup everywhere.",
+    "Put reputation deltas (+5, +10, -2, +15) in one place so changing a rule touches one class - a policy object, or an Observer reacting to vote/accept events.",
+    "Search is the textbook Strategy: tag search and keyword search differ only in the matching predicate.",
+    "Voting rules (no self-vote, one vote per user per post) belong on the post, so they can't be bypassed by a caller.",
+    "Concurrency: a vote must check 'already voted', record the vote and update reputation atomically. Think about which object owns the lock."
+  ],
+  "rubric": [
+    "Clear post hierarchy with votable behaviour modelled explicitly; no type-flag spaghetti.",
+    "Reputation rules isolated (policy/observer) so they can change without touching vote/accept logic.",
+    "Search implemented via an extensible abstraction (Strategy), not copy-pasted loops.",
+    "Vote/accept invariants (self-vote, duplicate vote, asker-only accept, bonus moving) enforced in one place.",
+    "Thread-safety: check-then-act sequences are atomic; no shared mutable state escaping.",
+    "Input validation and exception types are consistent."
+  ],
+  "mutations": [
+    { "name": "question upvote worth 10", "replacements": [["@Override int upvoteReputation() { return 5; }", "@Override int upvoteReputation() { return 10; }"]] },
+    { "name": "self votes allowed", "replacements": [["vp.author == voter", "false"]] },
+    { "name": "reputation can go negative", "replacements": [["Math.max(0, reputation + delta)", "reputation + delta"]] },
+    { "name": "double voting allowed", "replacements": [["vp.hasVoted(userId)", "false"]] },
+    { "name": "tag search is case-sensitive", "replacements": [["q.tags.contains(query.toLowerCase())", "q.tags.contains(query)"]] },
+    { "name": "no synchronization (race)", "flaky": true, "replacements": [["public synchronized ", "public "]] }
+  ]
+}

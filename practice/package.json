@@ -1,0 +1,24 @@
+{
+  "name": "lld-practice-sandbox",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Java LLD practice sandbox: Monaco editor, hidden test harness, AI review",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"node --watch server/index.js\" \"vite\"",
+    "build": "vite build",
+    "start": "vite build && node server/index.js",
+    "server": "node server/index.js",
+    "validate": "node scripts/validate.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "marked": "^14.1.2",
+    "monaco-editor": "^0.52.0",
+    "vite": "^5.4.8"
+  }
+}

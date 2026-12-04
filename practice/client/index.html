@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLD Java Practice</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <header>
+    <h1>LLD Java Practice</h1>
+    <nav>
+      <button id="tab-practice" class="tab active">Practice</button>
+      <button id="tab-study" class="tab">Study</button>
+    </nav>
+    <span id="status"></span>
+  </header>
+
+  <main id="view-practice">
+    <aside id="problem-list"></aside>
+    <div class="splitter h" data-target="#problem-list" data-prop="width" title="Drag to resize (double-click to reset)"></div>
+    <section id="problem-pane">
+      <div class="tabs">
+        <button class="ptab active" data-t="req">Requirements</button>
+        <button class="ptab" data-t="diagram">Class diagram</button>
+        <button class="ptab" data-t="hints">Hints</button>
+      </div>
+      <div id="pane-req" class="pane"></div>
+      <div id="pane-diagram" class="pane hidden"><img id="diagram" alt="Class diagram" /></div>
+      <div id="pane-hints" class="pane hidden"><div id="hint-list"></div><button id="btn-hint">Show next hint</button></div>
+    </section>
+    <div class="splitter h" data-target="#problem-pane" data-prop="width" title="Drag to resize (double-click to reset)"></div>
+    <section id="work-pane">
+      <div class="toolbar">
+        <strong id="problem-title"></strong>
+        <span class="mode-toggle">
+          <button id="mode-design" class="active">Design-first</button><button id="mode-graded">Graded</button>
+        </span>
+        <span class="spacer"></span>
+        <span class="g-only">
+          <button id="btn-run">Run (samples)</button>
+          <button id="btn-submit" class="primary">Submit (all tests)</button>
+          <button id="btn-review">AI review</button>
+          <button id="btn-reveal" class="danger">Reveal solution</button>
+          <button id="btn-reset">Reset</button>
+        </span>
+        <span class="d-only hidden">
+          <button id="btn-dsubmit" class="primary">Submit design</button>
+          <button id="btn-dreveal" class="danger" disabled>Reveal solution</button>
+          <button id="btn-dreset">Clear</button>
+        </span>
+      </div>
+      <div id="filebar" class="hidden"></div>
+      <div id="editor"></div>
+      <div id="split-notes" class="splitter v hidden" data-target="#notes" data-prop="height" data-grow="before" title="Drag to resize (double-click to reset)"></div>
+      <textarea id="notes" class="hidden" placeholder="Notes / assumptions: clarifying questions you'd ask, assumptions, entities, key design decisions, extensibility and thread-safety plans…"></textarea>
+      <div class="splitter v" data-target="#results" data-prop="height" data-grow="before" title="Drag to resize (double-click to reset)"></div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <main id="view-study" class="hidden">
+    <aside id="study-tree"></aside>
+    <section id="study-content"></section>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

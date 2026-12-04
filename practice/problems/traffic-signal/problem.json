@@ -1,0 +1,37 @@
+{
+  "title": "Design a Traffic Signal System",
+  "difficulty": "Easy",
+  "order": 5,
+  "patterns": ["State", "Observer (listeners)", "Strategy (timing)"],
+  "requirements": [
+    "The traffic signal system should control the flow of traffic at an intersection with multiple roads.",
+    "The system should support different types of signals, such as red, yellow, and green.",
+    "The duration of each signal should be configurable and adjustable based on traffic conditions.",
+    "The system should handle the transition between signals smoothly, ensuring safe and efficient traffic flow.",
+    "The system should be able to detect and handle emergency situations, such as an ambulance or fire truck approaching the intersection.",
+    "The system should be scalable and extensible to support additional features and functionality."
+  ],
+  "diagram": "class-diagrams/trafficcontrolsystem-class-diagram.png",
+  "referenceSource": "solutions/java/src/trafficsignalcontrolsystem",
+  "hints": [
+    "Model the cycle as data: an ordered list of phases (axis, light, duration). Adding a left-turn phase later should be adding one entry, not new if-branches.",
+    "Simulated time: keep ONE clock value and use modulo on the period. advance() must be O(1) - never loop second by second, and watch out for int overflow (use long).",
+    "Safety invariant: two crossing axes are never non-red at once. Derive lights from the phase, rather than storing four independent lights that can drift out of sync.",
+    "Emergency is an override layered on top of the cycle - it freezes the clock; clearing it resumes at the start of that axis' green.",
+    "snapshot() exists because per-direction reads are not atomic together - think about what lock covers it."
+  ],
+  "rubric": [
+    "Cycle is data-driven (phases/state objects) rather than hard-coded branches; durations are configurable.",
+    "Lights are derived from a single source of truth so the safety invariant cannot be violated.",
+    "advance() is O(1), overflow-safe.",
+    "Emergency override is cleanly separated from the normal cycle and well-defined on resume.",
+    "Thread-safety with consistent multi-light reads (atomic snapshot).",
+    "Extensible: new phase types, listeners for light changes, or more axes with little change."
+  ],
+  "mutations": [
+    { "name": "int overflow in clock", "replacements": [["position = (position + seconds) % period;", "position = ((int) position + seconds) % period;"]] },
+    { "name": "emergency gives green to the wrong axis", "replacements": [["axis == emergencyAxis ? Light.GREEN : Light.RED", "axis == emergencyAxis ? Light.RED : Light.GREEN"]] },
+    { "name": "resume always restarts NS green", "replacements": [["position = emergencyAxis == Axis.NORTH_SOUTH ? 0 : eastWestStart;", "position = 0;"]] },
+    { "name": "no synchronization (race)", "flaky": true, "replacements": [["public synchronized ", "public "]] }
+  ]
+}
