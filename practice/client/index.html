@@ -18,6 +18,7 @@
 
   <main id="view-practice">
     <aside id="problem-list"></aside>
+    <div class="splitter h" data-target="#problem-list" data-prop="width" title="Drag to resize (double-click to reset)"></div>
     <section id="problem-pane">
       <div class="tabs">
         <button class="ptab active" data-t="req">Requirements</button>
@@ -28,11 +29,12 @@
       <div id="pane-diagram" class="pane hidden"><img id="diagram" alt="Class diagram" /></div>
       <div id="pane-hints" class="pane hidden"><div id="hint-list"></div><button id="btn-hint">Show next hint</button></div>
     </section>
+    <div class="splitter h" data-target="#problem-pane" data-prop="width" title="Drag to resize (double-click to reset)"></div>
     <section id="work-pane">
       <div class="toolbar">
         <strong id="problem-title"></strong>
         <span class="mode-toggle">
-          <button id="mode-graded" class="active">Graded</button><button id="mode-design">Design-first</button>
+          <button id="mode-design" class="active">Design-first</button><button id="mode-graded">Graded</button>
         </span>
         <span class="spacer"></span>
         <span class="g-only">
@@ -50,7 +52,9 @@
       </div>
       <div id="filebar" class="hidden"></div>
       <div id="editor"></div>
+      <div id="split-notes" class="splitter v hidden" data-target="#notes" data-prop="height" data-grow="before" title="Drag to resize (double-click to reset)"></div>
       <textarea id="notes" class="hidden" placeholder="Notes / assumptions: clarifying questions you'd ask, assumptions, entities, key design decisions, extensibility and thread-safety plans…"></textarea>
+      <div class="splitter v" data-target="#results" data-prop="height" data-grow="before" title="Drag to resize (double-click to reset)"></div>
       <div id="results"></div>
     </section>
   </main>

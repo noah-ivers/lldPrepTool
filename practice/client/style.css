@@ -52,5 +52,15 @@ a { color: var(--acc); }
 #filebar .ftab { padding: 2px 8px; font-size: 12px; }
 #filebar .ftab.active { border-color: var(--acc); color: var(--acc); }
 #filebar .x { margin-left: 6px; color: var(--mut); }
-#notes { height: 110px; resize: vertical; background: #0b0e13; color: var(--fg); border: 0; border-top: 1px solid var(--line); padding: 8px; font: 13px/1.4 system-ui, sans-serif; }
+.splitter { flex: none; background: var(--line); position: relative; z-index: 2; touch-action: none; }
+.splitter.h { width: 5px; cursor: col-resize; }
+.splitter.v { height: 5px; cursor: row-resize; }
+.splitter:hover, .splitter.dragging { background: var(--acc); }
+body.resizing { user-select: none; }
+body.resizing .splitter.h { cursor: col-resize; } body.resizing .splitter.v { cursor: row-resize; }
+body.resizing iframe, body.resizing #editor { pointer-events: none; }
+#problem-list, #problem-pane { flex: none; }
+#editor { overflow: hidden; }
+@media (max-width: 800px) { #problem-list { width: 140px; } #problem-pane { min-width: 0; } }
+#notes { height: 110px; flex: none; resize: none; background: #0b0e13; color: var(--fg); border: 0; border-top: 1px solid var(--line); padding: 8px; font: 13px/1.4 system-ui, sans-serif; }
 .toolbar > span { display: inline-flex; gap: 8px; flex-wrap: wrap; }

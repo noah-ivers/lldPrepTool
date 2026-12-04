@@ -20,10 +20,68 @@ const editor = monaco.editor.create($('#editor'), {
 
 let current = null;
 const gradedModel = editor.getModel();
-let mode = 'graded';
+let mode = 'design';
 let busy = false;
 let saveTimer = null;
 let config = null;
+
+// ---------- resizable panels ----------
+// Each .splitter resizes data-target along data-prop; data-grow="before" means the
+// target sits after the handle (dragging toward the start enlarges it).
+function initSplitters() {
+  const MIN = 120;
+  document.querySelectorAll('.splitter').forEach((sp) => {
+    const target = $(sp.dataset.target);
+    const horiz = sp.dataset.prop === 'width';
+    const key = `layout:${sp.dataset.target}`;
+    const before = sp.dataset.grow !== 'before';
+    const parent = target.parentElement;
+    const clamp = (v) => {
+      const total = horiz ? parent.clientWidth : parent.clientHeight;
+      return Math.max(MIN, Math.min(v, total - MIN));
+    };
+    const apply = (v) => { target.style[sp.dataset.prop] = `${clamp(v)}px`; target.style.flex = 'none'; };
+    const saved = parseFloat(localStorage.getItem(key));
+    if (saved) apply(saved);
+    sp.onpointerdown = (e) => {
+      e.preventDefault();
+      sp.setPointerCapture(e.pointerId);
+      const start = horiz ? e.clientX : e.clientY;
+      const startSize = horiz ? target.offsetWidth : target.offsetHeight;
+      sp.classList.add('dragging');
+      document.body.classList.add('resizing');
+      sp.onpointermove = (ev) => {
+        const delta = (horiz ? ev.clientX : ev.clientY) - start;
+        apply(startSize + (before ? delta : -delta));
+        editor.layout();
+      };
+      sp.onpointerup = sp.onpointercancel = () => {
+        sp.onpointermove = sp.onpointerup = sp.onpointercancel = null;
+        sp.classList.remove('dragging');
+        document.body.classList.remove('resizing');
+        localStorage.setItem(key, parseFloat(target.style[sp.dataset.prop]));
+        editor.layout();
+      };
+    };
+    sp.ondblclick = () => {
+      localStorage.removeItem(key);
+      target.style[sp.dataset.prop] = ''; target.style.flex = '';
+      editor.layout();
+    };
+  });
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.splitter').forEach((sp) => {
+      const t = $(sp.dataset.target);
+      if (t.style.flex === 'none') {
+        const horiz = sp.dataset.prop === 'width';
+        const total = horiz ? t.parentElement.clientWidth : t.parentElement.clientHeight;
+        const cur = parseFloat(t.style[sp.dataset.prop]);
+        if (cur > total - 120) t.style[sp.dataset.prop] = `${Math.max(120, total - 120)}px`;
+      }
+    });
+  });
+}
+initSplitters();
 
 // ---------- config + problem list ----------
 async function loadConfig() {
@@ -59,7 +117,7 @@ async function openProblem(id) {
   renderHints(p.hints, p.hintCount);
   $('#results').innerHTML = '<div class="banner info">Edit Solution.java (keep the public API from the header comment), then Run or Submit.</div>';
   loadDesignState();
-  applyMode(localStorage.getItem(`mode:${id}`) === 'design' ? 'design' : 'graded');
+  applyMode(localStorage.getItem(`mode:${id}`) === 'graded' ? 'graded' : 'design');
   await loadList();
 }
 
@@ -275,6 +333,7 @@ function applyMode(m) {
   document.querySelectorAll('.d-only').forEach((e) => e.classList.toggle('hidden', !d));
   $('#filebar').classList.toggle('hidden', !d);
   $('#notes').classList.toggle('hidden', !d);
+  $('#split-notes').classList.toggle('hidden', !d);
   document.querySelector('.ptab[data-t="hints"]').classList.toggle('hidden', d);
   if (d && !$('#pane-hints').classList.contains('hidden')) document.querySelector('.ptab[data-t="req"]').click();
   refreshDesignDiagram();
